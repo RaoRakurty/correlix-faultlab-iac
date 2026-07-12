@@ -43,21 +43,18 @@ services:
       CLOUD: ${CLOUD}
     restart: unless-stopped
 
+  # Proxies MUST come from the config file: Toxiproxy keeps them in memory only,
+  # so a one-shot API seed is lost on every restart (host stop/start killed the
+  # booking journey this way, 2026-07-12). Toxics are still injected via the API
+  # at drill time — those are meant to be ephemeral.
   toxiproxy:
     image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host", "0.0.0.0", "-config", "/etc/toxiproxy.json"]
+    volumes:
+      - ../app3-booking/toxiproxy.json:/etc/toxiproxy.json:ro
     ports:
       - "8474:8474"
     restart: unless-stopped
-
-  toxiproxy-init:
-    image: curlimages/curl:8.11.1
-    command: >
-      sh -c "sleep 3 && curl -sf -X POST http://toxiproxy:8474/proxies
-      -d '{\"name\":\"payment\",\"listen\":\"0.0.0.0:8095\",\"upstream\":\"payment-simulator:8080\"}'
-      || true"
-    depends_on:
-      - toxiproxy
-    restart: "no"
 
   journey-booking:
     image: faultlab/journey

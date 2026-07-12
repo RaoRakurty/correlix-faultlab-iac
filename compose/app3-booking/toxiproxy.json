@@ -1,0 +1,8 @@
+[
+  {
+    "name": "payment",
+    "listen": "0.0.0.0:8095",
+    "upstream": "payment-simulator:8080",
+    "enabled": true
+  }
+]
