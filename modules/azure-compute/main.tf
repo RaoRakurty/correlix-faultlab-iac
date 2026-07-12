@@ -10,6 +10,10 @@ variable "app_private_ip" { type = string }
 variable "data_private_ip" { type = string }
 variable "vm_size" { type = string }
 variable "ssh_public_key" { type = string }
+variable "auto_stop_time" {
+  type    = string
+  default = "1200" # UTC; 0800 collided with active drill windows (2026-07-12)
+}
 variable "image_sku" {
   type    = string
   default = "server"
@@ -83,7 +87,7 @@ resource "azurerm_dev_test_global_vm_shutdown_schedule" "host" {
   location           = var.location
   enabled            = true
 
-  daily_recurrence_time = "0800"
+  daily_recurrence_time = var.auto_stop_time
   timezone              = "UTC"
 
   notification_settings {
