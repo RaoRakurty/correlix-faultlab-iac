@@ -1,0 +1,35 @@
+# Cloud-host Vector agent: ship container logs to Correlix over the IPsec tunnel.
+# Correlix lab syslog ingest = 10.70.245.122:5514 (RFC5424; hostname survives in msg).
+# CLOUD/HOST_ROLE injected via env by compose.
+sources:
+  containers:
+    type: docker_logs
+
+transforms:
+  as_syslog:
+    type: remap
+    inputs: [containers]
+    source: |
+      raw = string!(.message)
+      svc = .label."com.docker.compose.service"
+      if svc == null { svc = .container_name }
+      if svc == null { svc = "app" }
+      svc = string!(svc)
+      host = get_env_var!("HOSTNAME_TAG")
+      cloud = get_env_var!("CLOUD_TAG")
+      ts = format_timestamp!(.timestamp, format: "%+")
+      # RFC5424: <PRI>1 TS HOST APP PROCID MSGID SD MSG (facility local0, info)
+      .message = "<134>1 " + ts + " " + host + " " + svc + " - - - " + "cloud=" + cloud + " " + raw
+
+sinks:
+  correlix_syslog:
+    type: socket
+    inputs: [as_syslog]
+    address: 10.70.245.122:5514
+    mode: tcp
+    encoding:
+      codec: text
+    buffer:
+      type: disk
+      max_size: 268435488
+      when_full: drop_newest
