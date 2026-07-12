@@ -5,9 +5,9 @@ package_update: true
 packages:
   - strongswan-swanctl
   - charon-systemd
-  - awscli
   - nftables
   - tcpdump
+# NOTE: no apt awscli on noble — installed via snap in runcmd before nva-setup runs
 
 write_files:
   - path: /etc/strongswan.d/charon-nva.conf
@@ -112,6 +112,8 @@ write_files:
       net.ipv4.ip_forward = 1
 
 runcmd:
+  - snap install aws-cli --classic
+  - ln -sf /snap/bin/aws /usr/local/bin/aws
   - systemctl daemon-reload
   - systemctl enable --now nva-setup.service
   - echo NVA_SETUP_DONE
