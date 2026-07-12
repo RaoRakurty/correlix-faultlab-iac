@@ -65,6 +65,17 @@ resource "azurerm_network_security_group" "nva" {
     source_address_prefixes    = [var.vnet_cidr, var.lab_cidr]
     destination_address_prefix = "*"
   }
+  security_rule {
+    name                       = "fwd-lab-vnet-out"
+    priority                   = 100
+    direction                  = "Outbound"
+    access                     = "Allow"
+    protocol                   = "*"
+    source_port_range          = "*"
+    destination_port_range     = "*"
+    source_address_prefixes    = [var.vnet_cidr, var.lab_cidr]
+    destination_address_prefixes = [var.vnet_cidr, var.lab_cidr]
+  }
 }
 
 resource "azurerm_network_security_group" "app" {
@@ -82,6 +93,17 @@ resource "azurerm_network_security_group" "app" {
     destination_port_range     = "*"
     source_address_prefixes    = [var.vnet_cidr, var.lab_cidr]
     destination_address_prefix = "*"
+  }
+  security_rule {
+    name                       = "to-lab-out"
+    priority                   = 100
+    direction                  = "Outbound"
+    access                     = "Allow"
+    protocol                   = "*"
+    source_port_range          = "*"
+    destination_port_range     = "*"
+    source_address_prefix      = "*"
+    destination_address_prefix = var.lab_cidr
   }
 }
 
@@ -111,6 +133,17 @@ resource "azurerm_network_security_group" "data" {
     destination_port_range     = "*"
     source_address_prefix      = var.lab_cidr
     destination_address_prefix = "*"
+  }
+  security_rule {
+    name                       = "to-lab-out"
+    priority                   = 100
+    direction                  = "Outbound"
+    access                     = "Allow"
+    protocol                   = "*"
+    source_port_range          = "*"
+    destination_port_range     = "*"
+    source_address_prefix      = "*"
+    destination_address_prefix = var.lab_cidr
   }
 }
 

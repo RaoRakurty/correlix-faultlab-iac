@@ -1,0 +1,122 @@
+#cloud-config
+# StrongSwan VPN/NAT NVA (Azure) — mirror of the AWS NVA: route-based IKEv2, XFRM if_id
+# ${xfrm_if_id}, AES-256-GCM/DH19, NAT-T, MTU 1400/MSS 1360. Responder-only (lab initiates).
+# PSK fetched from Key Vault via IMDS managed identity (retry until secret + policy exist).
+package_update: true
+packages:
+  - strongswan-swanctl
+  - charon-systemd
+  - nftables
+  - tcpdump
+  - jq
+
+write_files:
+  - path: /etc/strongswan.d/charon-nva.conf
+    content: |
+      charon-systemd {
+        install_routes = no
+      }
+  - path: /etc/swanctl/swanctl.conf
+    permissions: "0600"
+    content: |
+      connections {
+        lab {
+          version = 2
+          local_addrs = %any
+          remote_addrs = ${lab_public_ip}
+          proposals = aes256gcm16-prfsha256-ecp256
+          unique = replace
+          if_id_in = ${xfrm_if_id}
+          if_id_out = ${xfrm_if_id}
+          dpd_delay = 10s
+          local {
+            auth = psk
+            id = azure-nva
+          }
+          remote {
+            auth = psk
+            id = netops-lab
+          }
+          children {
+            lab {
+              local_ts = ${vnet_cidr}
+              remote_ts = ${lab_cidr}
+              esp_proposals = aes256gcm16
+              dpd_action = clear
+              start_action = none
+            }
+          }
+        }
+      }
+      secrets {
+        ike-lab {
+          id-1 = azure-nva
+          id-2 = netops-lab
+          secret = "__PSK__"
+        }
+      }
+  - path: /etc/nftables.conf
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+      table inet nva {
+        chain forward {
+          type filter hook forward priority 0; policy accept;
+          oifname "ipsec0" tcp flags syn tcp option maxseg size set 1360
+          iifname "ipsec0" tcp flags syn tcp option maxseg size set 1360
+        }
+        chain postrouting {
+          type nat hook postrouting priority srcnat; policy accept;
+          ip daddr ${lab_cidr} return
+          ip saddr ${lab_cidr} return
+          oifname "eth0" ip saddr ${vnet_cidr} masquerade
+        }
+      }
+  - path: /usr/local/sbin/nva-setup.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      set -eu
+      if grep -q __PSK__ /etc/swanctl/swanctl.conf; then
+        for i in $(seq 1 60); do
+          TOKEN=$(curl -s -H Metadata:true 'http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net' | jq -r .access_token) || TOKEN=""
+          if [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ]; then
+            PSK=$(curl -sf -H "Authorization: Bearer $TOKEN" 'https://${kv_name}.vault.azure.net/secrets/lab-azure-psk?api-version=7.4' | jq -r .value) || PSK=""
+            if [ -n "$PSK" ] && [ "$PSK" != "null" ]; then
+              sed -i "s|__PSK__|$PSK|" /etc/swanctl/swanctl.conf
+              break
+            fi
+          fi
+          sleep 10
+        done
+        grep -q __PSK__ /etc/swanctl/swanctl.conf && exit 1
+      fi
+      sysctl -w net.ipv4.ip_forward=1
+      ip link show ipsec0 >/dev/null 2>&1 || \
+        ip link add ipsec0 type xfrm dev eth0 if_id ${xfrm_if_id}
+      ip link set ipsec0 up mtu 1400
+      ip route replace ${lab_cidr} dev ipsec0
+      systemctl enable --now nftables
+      systemctl enable --now strongswan
+      sleep 2
+      swanctl --load-all
+  - path: /etc/systemd/system/nva-setup.service
+    content: |
+      [Unit]
+      Description=Correlix NVA IPsec/NAT setup
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/nva-setup.sh
+      RemainAfterExit=yes
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/sysctl.d/99-nva.conf
+    content: |
+      net.ipv4.ip_forward = 1
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl enable --now nva-setup.service
+  - echo NVA_SETUP_DONE
