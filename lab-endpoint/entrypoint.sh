@@ -20,5 +20,16 @@ EOF
 CHARON=$!
 sleep 3
 swanctl --load-all
-# keyingtries=0 + start_action=start + dpd_action=restart keep the tunnel up forever
+
+# Watchdog: DPD/start_action alone do NOT re-initiate after a failed attempt
+# (proven by NVA-reboot test 2026-07-12: charon gave up while the peer rebooted).
+# Re-initiate whenever no SA is ESTABLISHED; cheap no-op when the tunnel is up.
+(
+  while sleep 20; do
+    if ! swanctl --list-sas 2>/dev/null | grep -q ESTABLISHED; then
+      echo "[watchdog] no established SA - initiating"
+      swanctl --initiate --child aws --timeout 30 2>&1 | tail -1 || true
+    fi
+  done
+) &
 wait $CHARON

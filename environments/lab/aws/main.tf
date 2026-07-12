@@ -71,6 +71,25 @@ module "vpn_nva" {
   xfrm_if_id    = 60
 }
 
+# --- App/data hosts (§7.3 minimal profile; auto-stop safety net §14.2) ---
+module "compute" {
+  source             = "../../../modules/aws-compute"
+  name_prefix        = var.name_prefix
+  vpc_id             = module.network.vpc_id
+  vpc_cidr           = module.network.vpc_cidr
+  lab_cidr           = var.lab_cidr
+  app_subnet_id      = module.network.app_a_subnet_id
+  data_subnet_id     = module.network.data_a_subnet_id
+  app_instance_type  = var.app_instance_type
+  data_instance_type = var.data_instance_type
+  app_private_ip     = "10.60.10.10"
+  data_private_ip    = "10.60.30.10"
+  auto_stop_schedule = var.auto_stop_schedule
+}
+
+output "app_host_ip" { value = module.compute.app_host_private_ip }
+output "data_host_ip" { value = module.compute.data_host_private_ip }
+output "host_instance_ids" { value = module.compute.instance_ids }
 output "nva_public_ip" { value = module.vpn_nva.public_ip }
 output "nva_private_ip" { value = module.vpn_nva.private_ip }
 output "nva_instance_id" { value = module.vpn_nva.instance_id }

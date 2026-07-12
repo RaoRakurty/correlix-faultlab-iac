@@ -45,6 +45,22 @@ variable "psk_ssm_param" {
   default     = "/correlix-faultlab/ipsec/lab-aws-psk"
 }
 
+variable "app_instance_type" {
+  type    = string
+  default = "t3.small" # §7.3: 2 vCPU / 2 GB
+}
+
+variable "data_instance_type" {
+  type    = string
+  default = "t3.small" # §7.3 prefers 4 GB (t3.medium); starting small for cost, bump if memory pressure
+}
+
+variable "auto_stop_schedule" {
+  description = "Nightly stop safety net for app/data hosts (UTC). 08:00 UTC = midnight Pacific."
+  type        = string
+  default     = "cron(0 8 * * ? *)"
+}
+
 variable "monthly_budget_usd" {
   type    = string
   default = "20"

@@ -1,0 +1,12 @@
+#cloud-config
+# Shared app/data host bootstrap (§7.3): Docker + Compose from noble repos, no external
+# script piping. Application stacks are deployed post-boot from the compose/ tree via SSM.
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - chrony
+
+runcmd:
+  - systemctl enable --now docker
+  - echo FAULTLAB_HOST_READY
