@@ -66,7 +66,7 @@ resource "aws_security_group" "data" {
     }
   }
   ingress {
-    description = "Lab admin/monitoring over tunnel (§12.2)"
+    description = "Lab admin/monitoring over tunnel (HLD 12.2)"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"

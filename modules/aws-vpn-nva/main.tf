@@ -14,6 +14,10 @@ variable "rt_app_id" { type = string }
 variable "rt_data_id" { type = string }
 variable "psk_ssm_param" { type = string }
 variable "xfrm_if_id" { type = number }
+variable "data_internet_egress" {
+  type    = bool
+  default = true
+}
 
 data "aws_ami" "ubuntu_noble" {
   most_recent = true
@@ -150,6 +154,15 @@ resource "aws_route" "app_to_lab" {
 
 resource "aws_route" "app_default_snat" {
   route_table_id         = var.rt_app_id
+  destination_cidr_block = "0.0.0.0/0"
+  network_interface_id   = aws_instance.nva.primary_network_interface_id
+}
+
+# Deviation D4: doc gives rt-data no internet route, but SSM-only management (no SSH)
+# and container pulls need egress. Toggle off to run data-isolation fault scenarios.
+resource "aws_route" "data_default_snat" {
+  count                  = var.data_internet_egress ? 1 : 0
+  route_table_id         = var.rt_data_id
   destination_cidr_block = "0.0.0.0/0"
   network_interface_id   = aws_instance.nva.primary_network_interface_id
 }
