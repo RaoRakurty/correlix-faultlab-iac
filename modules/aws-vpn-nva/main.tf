@@ -6,6 +6,13 @@ variable "name_prefix" { type = string }
 variable "vpc_id" { type = string }
 variable "vpc_cidr" { type = string }
 variable "lab_cidr" { type = string }
+# Every on-prem prefix the tunnel must carry. lab_cidr = the WAN-edge/server LAN;
+# the extra entries are LAN CLIENT subnets behind the campus fabric (a real user PC
+# reaching the cloud app is the left end of the RCA service path).
+variable "lab_cidrs" {
+  type    = list(string)
+  default = []
+}
 variable "lab_public_ip" { type = string }
 variable "subnet_id" { type = string }
 variable "private_ip" { type = string }
@@ -17,6 +24,10 @@ variable "xfrm_if_id" { type = number }
 variable "data_internet_egress" {
   type    = bool
   default = true
+}
+
+locals {
+  lab_prefixes = distinct(concat([var.lab_cidr], var.lab_cidrs))
 }
 
 data "aws_ami" "ubuntu_noble" {
@@ -52,11 +63,18 @@ resource "aws_security_group" "nva" {
     cidr_blocks = ["${var.lab_public_ip}/32"]
   }
   ingress {
-    description = "East-west from VPC and lab over tunnel"
+    description = "underlay-witness: lab egress ICMP echo (owner-approved 2026-07-13)"
+    from_port   = 8
+    to_port     = -1
+    protocol    = "icmp"
+    cidr_blocks = ["${var.lab_public_ip}/32"]
+  }
+  ingress {
+    description = "East-west from VPC and lab/client subnets over tunnel"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = [var.vpc_cidr, var.lab_cidr]
+    cidr_blocks = concat([var.vpc_cidr], local.lab_prefixes)
   }
   egress {
     from_port   = 0
@@ -118,6 +136,8 @@ resource "aws_instance" "nva" {
   user_data = templatefile("${path.module}/../../cloud-init/vpn-nva-aws.yaml.tftpl", {
     lab_public_ip = var.lab_public_ip
     lab_cidr      = var.lab_cidr
+    lab_ts        = join(",", local.lab_prefixes)
+    lab_prefixes  = local.lab_prefixes
     vpc_cidr      = var.vpc_cidr
     psk_ssm_param = var.psk_ssm_param
     region        = data.aws_region.current.region
@@ -147,8 +167,9 @@ resource "aws_eip" "nva" {
 
 # §7.2 rt-app/rt-data: lab prefix via NVA ENI; app tier default route via NVA for SNAT egress.
 resource "aws_route" "app_to_lab" {
+  for_each               = toset(local.lab_prefixes)
   route_table_id         = var.rt_app_id
-  destination_cidr_block = var.lab_cidr
+  destination_cidr_block = each.value
   network_interface_id   = aws_instance.nva.primary_network_interface_id
 }
 
@@ -168,8 +189,9 @@ resource "aws_route" "data_default_snat" {
 }
 
 resource "aws_route" "data_to_lab" {
+  for_each               = toset(local.lab_prefixes)
   route_table_id         = var.rt_data_id
-  destination_cidr_block = var.lab_cidr
+  destination_cidr_block = each.value
   network_interface_id   = aws_instance.nva.primary_network_interface_id
 }
 

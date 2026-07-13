@@ -6,8 +6,16 @@ variable "rg_name" { type = string }
 variable "location" { type = string }
 variable "vnet_cidr" { type = string }
 variable "lab_cidr" { type = string }
+variable "lab_cidrs" {
+  type    = list(string)
+  default = []
+}
 variable "lab_public_ip" { type = string }
 variable "nva_private_ip" { type = string }
+
+locals {
+  lab_prefixes = distinct(concat([var.lab_cidr], var.lab_cidrs))
+}
 
 resource "azurerm_virtual_network" "this" {
   name                = "${var.name_prefix}-vnet"
@@ -55,6 +63,18 @@ resource "azurerm_network_security_group" "nva" {
     destination_address_prefix = "*"
   }
   security_rule {
+    name                       = "icmp-underlay-witness"
+    priority                   = 105
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Icmp"
+    source_port_range          = "*"
+    destination_port_range     = "*"
+    source_address_prefix      = "${var.lab_public_ip}/32"
+    destination_address_prefix = "*"
+    description                = "underlay-witness: lab egress ICMP echo (owner-approved 2026-07-13)"
+  }
+  security_rule {
     name                       = "east-west"
     priority                   = 110
     direction                  = "Inbound"
@@ -62,7 +82,7 @@ resource "azurerm_network_security_group" "nva" {
     protocol                   = "*"
     source_port_range          = "*"
     destination_port_range     = "*"
-    source_address_prefixes    = [var.vnet_cidr, var.lab_cidr]
+    source_address_prefixes    = concat([var.vnet_cidr], local.lab_prefixes)
     destination_address_prefix = "*"
   }
   security_rule {
@@ -73,8 +93,8 @@ resource "azurerm_network_security_group" "nva" {
     protocol                   = "*"
     source_port_range          = "*"
     destination_port_range     = "*"
-    source_address_prefixes    = [var.vnet_cidr, var.lab_cidr]
-    destination_address_prefixes = [var.vnet_cidr, var.lab_cidr]
+    source_address_prefixes    = concat([var.vnet_cidr], local.lab_prefixes)
+    destination_address_prefixes = concat([var.vnet_cidr], local.lab_prefixes)
   }
 }
 
@@ -91,7 +111,7 @@ resource "azurerm_network_security_group" "app" {
     protocol                   = "*"
     source_port_range          = "*"
     destination_port_range     = "*"
-    source_address_prefixes    = [var.vnet_cidr, var.lab_cidr]
+    source_address_prefixes    = concat([var.vnet_cidr], local.lab_prefixes)
     destination_address_prefix = "*"
   }
   security_rule {
@@ -102,8 +122,8 @@ resource "azurerm_network_security_group" "app" {
     protocol                   = "*"
     source_port_range          = "*"
     destination_port_range     = "*"
-    source_address_prefix      = "*"
-    destination_address_prefix = var.lab_cidr
+    source_address_prefix        = "*"
+    destination_address_prefixes = local.lab_prefixes
   }
 }
 
@@ -131,7 +151,7 @@ resource "azurerm_network_security_group" "data" {
     protocol                   = "*"
     source_port_range          = "*"
     destination_port_range     = "*"
-    source_address_prefix      = var.lab_cidr
+    source_address_prefixes    = local.lab_prefixes
     destination_address_prefix = "*"
   }
   security_rule {
@@ -142,8 +162,8 @@ resource "azurerm_network_security_group" "data" {
     protocol                   = "*"
     source_port_range          = "*"
     destination_port_range     = "*"
-    source_address_prefix      = "*"
-    destination_address_prefix = var.lab_cidr
+    source_address_prefix        = "*"
+    destination_address_prefixes = local.lab_prefixes
   }
 }
 
@@ -168,11 +188,14 @@ resource "azurerm_route_table" "app" {
   location            = var.location
   resource_group_name = var.rg_name
 
-  route {
-    name                   = "lab-via-nva"
-    address_prefix         = var.lab_cidr
-    next_hop_type          = "VirtualAppliance"
-    next_hop_in_ip_address = var.nva_private_ip
+  dynamic "route" {
+    for_each = local.lab_prefixes
+    content {
+      name                   = "lab-via-nva-${replace(route.value, "/[./]/", "-")}"
+      address_prefix         = route.value
+      next_hop_type          = "VirtualAppliance"
+      next_hop_in_ip_address = var.nva_private_ip
+    }
   }
   route {
     name                   = "default-via-nva"
@@ -187,11 +210,14 @@ resource "azurerm_route_table" "data" {
   location            = var.location
   resource_group_name = var.rg_name
 
-  route {
-    name                   = "lab-via-nva"
-    address_prefix         = var.lab_cidr
-    next_hop_type          = "VirtualAppliance"
-    next_hop_in_ip_address = var.nva_private_ip
+  dynamic "route" {
+    for_each = local.lab_prefixes
+    content {
+      name                   = "lab-via-nva-${replace(route.value, "/[./]/", "-")}"
+      address_prefix         = route.value
+      next_hop_type          = "VirtualAppliance"
+      next_hop_in_ip_address = var.nva_private_ip
+    }
   }
   route {
     name                   = "default-via-nva"
