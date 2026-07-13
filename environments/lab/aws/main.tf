@@ -61,6 +61,7 @@ module "vpn_nva" {
   vpc_id        = module.network.vpc_id
   vpc_cidr      = module.network.vpc_cidr
   lab_cidr      = var.lab_cidr
+  lab_cidrs     = var.lab_client_cidrs
   lab_public_ip = var.lab_public_ip
   subnet_id     = module.network.public_a_subnet_id
   private_ip    = var.nva_private_ip
@@ -78,6 +79,7 @@ module "compute" {
   vpc_id             = module.network.vpc_id
   vpc_cidr           = module.network.vpc_cidr
   lab_cidr           = var.lab_cidr
+  lab_cidrs          = var.lab_client_cidrs
   app_subnet_id      = module.network.app_a_subnet_id
   data_subnet_id     = module.network.data_a_subnet_id
   app_instance_type  = var.app_instance_type

@@ -9,6 +9,10 @@ variable "subnet_id" { type = string }
 variable "private_ip" { type = string }
 variable "vnet_cidr" { type = string }
 variable "lab_cidr" { type = string }
+variable "lab_cidrs" {
+  type    = list(string)
+  default = []
+}
 variable "lab_public_ip" { type = string }
 variable "vm_size" { type = string }
 variable "ssh_public_key" { type = string }
@@ -21,6 +25,10 @@ variable "xfrm_if_id" { type = number }
 variable "image_sku" {
   type    = string
   default = "server"
+}
+
+locals {
+  lab_prefixes = distinct(concat([var.lab_cidr], var.lab_cidrs))
 }
 
 data "azurerm_client_config" "current" {}
@@ -101,6 +109,8 @@ resource "azurerm_linux_virtual_machine" "nva" {
   custom_data = base64encode(templatefile("${path.module}/../../cloud-init/vpn-nva-azure.yaml.tftpl", {
     lab_public_ip = var.lab_public_ip
     lab_cidr      = var.lab_cidr
+    lab_ts        = join(",", local.lab_prefixes)
+    lab_prefixes  = local.lab_prefixes
     vnet_cidr     = var.vnet_cidr
     kv_name       = var.kv_name
     xfrm_if_id    = var.xfrm_if_id

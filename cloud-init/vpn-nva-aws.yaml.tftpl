@@ -40,7 +40,7 @@ write_files:
           children {
             lab {
               local_ts = ${vpc_cidr}
-              remote_ts = ${lab_cidr}
+              remote_ts = ${lab_ts}
               esp_proposals = aes256gcm16
               dpd_action = clear
               start_action = none
@@ -68,9 +68,11 @@ write_files:
         }
         chain postrouting {
           type nat hook postrouting priority srcnat; policy accept;
-          # NEVER NAT between lab and VPC (design rule §9.1)
-          ip daddr ${lab_cidr} return
-          ip saddr ${lab_cidr} return
+          # NEVER NAT between lab/client subnets and the VPC (design rule §9.1)
+%{ for p in lab_prefixes ~}
+          ip daddr ${p} return
+          ip saddr ${p} return
+%{ endfor ~}
           # SNAT VPC-originated internet egress (app-tier updates/package pulls)
           oifname "ens5" ip saddr ${vpc_cidr} masquerade
         }
@@ -90,7 +92,9 @@ write_files:
       ip link show ipsec0 >/dev/null 2>&1 || \
         ip link add ipsec0 type xfrm dev ens5 if_id ${xfrm_if_id}
       ip link set ipsec0 up mtu 1400
-      ip route replace ${lab_cidr} dev ipsec0
+%{ for p in lab_prefixes ~}
+      ip route replace ${p} dev ipsec0
+%{ endfor ~}
       systemctl enable --now nftables
       systemctl enable --now strongswan
       sleep 2

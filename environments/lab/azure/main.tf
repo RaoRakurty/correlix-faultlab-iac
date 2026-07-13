@@ -62,6 +62,7 @@ module "network" {
   location       = var.location
   vnet_cidr      = var.azure_vnet_cidr
   lab_cidr       = var.lab_cidr
+  lab_cidrs      = var.lab_client_cidrs
   lab_public_ip  = var.lab_public_ip
   nva_private_ip = var.nva_private_ip
 }
@@ -75,6 +76,7 @@ module "vpn_nva" {
   private_ip     = var.nva_private_ip
   vnet_cidr      = var.azure_vnet_cidr
   lab_cidr       = var.lab_cidr
+  lab_cidrs      = var.lab_client_cidrs
   lab_public_ip  = var.lab_public_ip
   vm_size        = var.nva_vm_size
   image_sku      = var.image_sku

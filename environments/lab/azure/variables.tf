@@ -15,6 +15,11 @@ variable "lab_cidr" {
   default = "10.70.245.0/24"
 }
 
+variable "lab_client_cidrs" {
+  type    = list(string)
+  default = ["172.40.40.0/24"]
+}
+
 variable "lab_public_ip" { type = string }
 
 variable "azure_vnet_cidr" {

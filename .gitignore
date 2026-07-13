@@ -5,3 +5,9 @@ terraform.tfvars
 backend.hcl
 .psk*
 crash.log
+
+# never track: rendered secrets + plan binaries (can embed sensitive values)
+lab-endpoint/.swanctl-rendered.conf
+*.tfplan
+tfplan
+.psk*

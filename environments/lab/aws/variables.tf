@@ -19,6 +19,13 @@ variable "lab_cidr" {
   default     = "10.70.245.0/24"
 }
 
+# LAN CLIENT subnets behind the campus fabric (leaf/lan-sw). A real user PC here
+# reaching the cloud app is the left end of the RCA service path.
+variable "lab_client_cidrs" {
+  type    = list(string)
+  default = ["172.40.40.0/24"]
+}
+
 variable "lab_public_ip" {
   description = "Static public egress IP of the lab (tunnel initiator source)"
   type        = string

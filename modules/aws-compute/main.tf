@@ -6,6 +6,10 @@ variable "name_prefix" { type = string }
 variable "vpc_id" { type = string }
 variable "vpc_cidr" { type = string }
 variable "lab_cidr" { type = string }
+variable "lab_cidrs" {
+  type    = list(string)
+  default = []
+}
 variable "app_subnet_id" { type = string }
 variable "data_subnet_id" { type = string }
 variable "app_instance_type" { type = string }
@@ -13,6 +17,10 @@ variable "data_instance_type" { type = string }
 variable "app_private_ip" { type = string }
 variable "data_private_ip" { type = string }
 variable "auto_stop_schedule" { type = string } # cron(), UTC
+
+locals {
+  lab_prefixes = distinct(concat([var.lab_cidr], var.lab_cidrs))
+}
 
 data "aws_ami" "ubuntu_noble" {
   most_recent = true
@@ -34,11 +42,11 @@ resource "aws_security_group" "app" {
   vpc_id      = var.vpc_id
 
   ingress {
-    description = "Lab (Correlix probes/admin) and VPC east-west"
+    description = "Lab/client subnets (users, probes, admin) and VPC east-west"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = [var.lab_cidr, var.vpc_cidr]
+    cidr_blocks = concat(local.lab_prefixes, [var.vpc_cidr])
   }
   egress {
     from_port   = 0
@@ -70,7 +78,7 @@ resource "aws_security_group" "data" {
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = [var.lab_cidr]
+    cidr_blocks = local.lab_prefixes
   }
   egress {
     from_port   = 0
