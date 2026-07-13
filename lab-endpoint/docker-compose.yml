@@ -1,0 +1,11 @@
+services:
+  lab-vpn:
+    build: .
+    image: correlix-lab-vpn
+    container_name: correlix-lab-vpn
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./.swanctl-rendered.conf:/etc/swanctl/swanctl.conf:ro
+    restart: unless-stopped

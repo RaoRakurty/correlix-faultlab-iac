@@ -1,0 +1,56 @@
+# App 1 - data-host-01 stack (§10.1): PostgreSQL + Valkey + telemetry agents.
+# RabbitMQ/MinIO join when App 2 is enabled (§10.3).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: store
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: store
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  vector:
+    image: timberio/vector:0.44.0-alpine
+    command: ["--config", "/etc/vector/vector.yaml"]
+    environment:
+      CLOUD_TAG: ${CLOUD}
+      HOSTNAME_TAG: ${HOST_TAG}
+    volumes:
+      - ../telemetry/vector.yaml:/etc/vector/vector.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - vector-buffer:/var/lib/vector
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    network_mode: host
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    ports:
+      - "9338:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  vector-buffer:

@@ -1,0 +1,4 @@
+subscription_id = "YOUR_SUBSCRIPTION_ID"
+lab_public_ip   = "YOUR_LAB_IP"
+budget_email    = "you@example.com"
+ssh_public_key  = "ssh-ed25519 AAAA..."

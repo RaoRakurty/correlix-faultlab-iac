@@ -1,0 +1,68 @@
+# App 3 app-host overlay: booking microservices + Toxiproxy fronting payment.
+services:
+  booking-gateway:
+    build: ../app3-booking/svc
+    image: faultlab/booking
+    environment:
+      ROLE: gateway
+      CLOUD: ${CLOUD}
+      BOOKING_URL: http://booking-service:8080
+    ports:
+      - "8090:8080"
+    restart: unless-stopped
+
+  booking-service:
+    image: faultlab/booking
+    environment:
+      ROLE: booking
+      CLOUD: ${CLOUD}
+      INVENTORY_URL: http://inventory-service:8080
+      PRICING_URL: http://pricing-service:8080
+      PAYMENT_URL: http://toxiproxy:8095
+    restart: unless-stopped
+
+  inventory-service:
+    image: faultlab/booking
+    environment:
+      ROLE: inventory
+      CLOUD: ${CLOUD}
+      DB_DSN: postgresql://store:${DB_PASSWORD}@${DATA_HOST}:5432/store
+    restart: unless-stopped
+
+  pricing-service:
+    image: faultlab/booking
+    environment:
+      ROLE: pricing
+      CLOUD: ${CLOUD}
+    restart: unless-stopped
+
+  payment-simulator:
+    image: faultlab/booking
+    environment:
+      ROLE: payment
+      CLOUD: ${CLOUD}
+    restart: unless-stopped
+
+  # Proxies MUST come from the config file: Toxiproxy keeps them in memory only,
+  # so a one-shot API seed is lost on every restart (host stop/start killed the
+  # booking journey this way, 2026-07-12). Toxics are still injected via the API
+  # at drill time — those are meant to be ephemeral.
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host", "0.0.0.0", "-config", "/etc/toxiproxy.json"]
+    volumes:
+      - ../app3-booking/toxiproxy.json:/etc/toxiproxy.json:ro
+    ports:
+      - "8474:8474"
+    restart: unless-stopped
+
+  journey-booking:
+    image: faultlab/journey
+    environment:
+      JOURNEY: booking
+      TARGET: http://booking-gateway:8080
+      CLOUD: ${CLOUD}
+      INTERVAL_S: "45"
+    depends_on:
+      - booking-gateway
+    restart: unless-stopped
