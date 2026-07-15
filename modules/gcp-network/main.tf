@@ -38,6 +38,9 @@ resource "google_compute_subnetwork" "app" {
 }
 
 # --- Firewall zones (parity with the AWS security groups) ---
+# Firewall Rules Logging is ON for every rule (enabled live 2026-07-15,
+# owner-approved): it is the GCP REJECT lane — GCP VPC flow logs carry no
+# deny records, so rule logs are the only reject evidence.
 resource "google_compute_firewall" "internal" {
   name      = "${var.name_prefix}-allow-internal"
   network   = google_compute_network.this.id
@@ -46,6 +49,9 @@ resource "google_compute_firewall" "internal" {
     protocol = "all"
   }
   source_ranges = [var.vpc_cidr]
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 }
 
 # IPsec from the lab public IP only (UDP 500/4500 + ESP) — the tunnel terminates
@@ -63,6 +69,9 @@ resource "google_compute_firewall" "ipsec_from_lab" {
   }
   source_ranges = length(var.lab_cidrs) > 0 ? var.lab_cidrs : ["0.0.0.0/0"]
   target_tags   = ["${var.name_prefix}-nva"]
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 }
 
 resource "google_compute_firewall" "icmp" {
@@ -73,6 +82,36 @@ resource "google_compute_firewall" "icmp" {
     protocol = "icmp"
   }
   source_ranges = concat([var.vpc_cidr], var.lab_cidrs)
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Behavior-identical to GCP's implied deny (which cannot log): an explicit
+# lowest-priority deny-all WITH logging so DENIED records exist for the
+# cloud_flow_log REJECT rollup. Mirrors live rule correlix-deny-all-log.
+resource "google_compute_firewall" "deny_all_log" {
+  name      = "${var.name_prefix}-deny-all-log"
+  network   = google_compute_network.this.id
+  direction = "INGRESS"
+  priority  = 65534
+  deny {
+    protocol = "all"
+  }
+  source_ranges = ["0.0.0.0/0"]
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Cloud DNS query logging (the cloud_dns_log lane). Requires dns.googleapis.com
+# enabled on the project. Mirrors live policy correlix-dns-logging.
+resource "google_dns_policy" "query_logging" {
+  name           = "${var.name_prefix}-dns-logging"
+  enable_logging = true
+  networks {
+    network_url = google_compute_network.this.id
+  }
 }
 
 # --- Cloud Router: per-peer BGP state is the GCP hybrid-seam telemetry source
