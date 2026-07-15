@@ -1,0 +1,30 @@
+# environments/edge-demo — copy to terraform.tfvars and fill in.
+# Bring up one cloud or all three. AWS + GCP use ambient creds; Azure apply is
+# owner-gated (interactive az login + subscription id).
+
+# ---- which clouds to build ----
+enable_aws   = true
+enable_azure = false # set true only after `az login`; also set the fields below
+enable_gcp   = true
+
+# ---- WAF enforcement (false = observe-only baseline; flip for the WAF scenario)
+waf_enforce = false
+
+# ---- DNS (opt-in; leave off — durable zones live in the standing env) ----
+enable_public_dns = false
+# aws_zone_name   = "edge-demo.yourdomain.com"
+# azure_zone_name = "edge-demo.yourdomain.com"
+# gcp_zone_name   = "edge-demo.yourdomain.com."   # trailing dot required
+
+# ---- AWS (ambient ~/.aws) ----
+aws_region = "us-west-2"
+
+# ---- GCP (export GOOGLE_APPLICATION_CREDENTIALS=/home/rao/.config/gcp/correlix-gcp.json)
+gcp_project_id = "project-cec6e343-72ee-46f4-9cd"
+gcp_region     = "us-west1"
+gcp_zone       = "us-west1-a"
+
+# ---- Azure (only when enable_azure = true) ----
+# azure_subscription_id           = "00000000-0000-0000-0000-000000000000"
+# ssh_public_key                  = "ssh-ed25519 AAAA... you@host"
+# azure_logs_storage_account_name = "correlixedgelogs1"   # globally unique
